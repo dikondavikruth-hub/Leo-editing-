@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090909">
+<title>LEO EDITING</title>
+<style>
+:root{--gold:#e0b84f;--bg:#090909;--panel:#171717}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#fff;font:15px system-ui,Arial,sans-serif}
+header{text-align:center;padding:22px 16px 17px;background:linear-gradient(135deg,#202020,#080808);border-bottom:1px solid #695321}
+.lion{font-size:32px}h1{margin:4px 0;color:var(--gold);letter-spacing:3px;font-size:25px}header p{margin:0;color:#bbb;font-size:12px}
+main{max-width:700px;margin:auto;padding:15px}.pick{display:block;text-align:center;padding:15px;border:1px dashed var(--gold);border-radius:13px;color:var(--gold);font-weight:700;background:#151515}
+input[type=file]{position:absolute;left:-9999px;width:1px;height:1px}
+.preview{margin-top:13px;min-height:220px;background:#111;border:1px solid #333;border-radius:13px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:65vh;height:auto;object-fit:contain}.empty{padding:35px 18px;color:#999;text-align:center}
+.card{margin-top:15px;padding:14px;background:var(--panel);border:1px solid #303030;border-radius:13px}
+h2{font-size:13px;color:var(--gold);letter-spacing:1px;margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+button{border:1px solid #555;border-radius:9px;background:#282828;color:#fff;padding:11px 6px;font-weight:600}
+button.active{border-color:var(--gold);color:var(--gold);background:#332a17}
+label.control{display:block;margin:12px 0;color:#ddd;font-size:13px}
+.control span{float:right;color:var(--gold)}input[type=range]{width:100%;accent-color:var(--gold);margin-top:8px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}.primary{background:var(--gold);color:#17120a;border:0}
+button:disabled{opacity:.45}
+.hint{font-size:12px;line-height:1.5;color:#aaa;margin:10px 0 0}.status{font-size:12px;color:#e0b84f;min-height:18px;margin-top:9px}
+footer{text-align:center;color:#777;font-size:11px;padding:15px}
+</style>
+</head>
+<body>
+<header><div class="lion">🦁</div><h1>LEO EDITING</h1><p>YOUR PHOTO • YOUR STYLE</p></header>
+<main>
+<label class="pick" for="photo">＋ SELECT PHOTO</label>
+<input id="photo" type="file" accept="image/*">
+<div class="preview"><div class="empty" id="empty">Select a photo to start editing</div><canvas id="canvas" hidden></canvas></div>
+<section class="card"><h2>PHOTO FILTERS</h2><div class="grid" id="filters">
+<button type="button" class="active" data-filter="none">Original</button>
+<button type="button" data-filter="mono">B&amp;W</button>
+<button type="button" data-filter="warm">Warm</button>
+<button type="button" data-filter="vivid">Vivid</button>
+<button type="button" data-filter="cool">Cool</button>
+<button type="button" data-filter="vintage">Vintage</button>
+</div></section>
+<section class="card"><h2>ADJUSTMENTS</h2>
+<label class="control">Brightness <span id="brightnessValue">100%</span><input id="brightness" type="range" min="50" max="160" value="100"></label>
+<label class="control">Contrast <span id="contrastValue">100%</span><input id="contrast" type="range" min="50" max="160" value="100"></label>
+<label class="control">Saturation <span id="saturationValue">100%</span><input id="saturation" type="range" min="0" max="200" value="100"></label>
+</section>
+<section class="card"><h2>SAVE PHOTO</h2><div class="actions">
+<button type="button" id="reset">Reset edits</button><button type="button" class="primary" id="save">Save edited photo</button>
+</div><div class="status" id="status" aria-live="polite"></div><p class="hint">Save exports a PNG at the original photo's pixel dimensions. Allow photo/download permission if your browser asks.</p></section>
+<section class="card"><h2>MORE TOOLS</h2><p class="hint">AI Background Change and AI Outfit Change are not included yet. They need a separate AI image service; this free version does not pretend those buttons work.</p></section>
+</main><footer>LEO EDITING • Free photo editor</footer>
+<script>
+(function(){
+ const photo=document.getElementById('photo');
+ const canvas=document.getElementById('canvas');
+ const ctx=canvas.getContext('2d');
+ const empty=document.getElementById('empty');
+ const status=document.getElementById('status');
+ const controls={
+  brightness:document.getElementById('brightness'),
+  contrast:document.getElementById('contrast'),
+  saturation:document.getElementById('saturation')
+ };
+ const values={
+  brightness:document.getElementById('brightnessValue'),
+  contrast:document.getElementById('contrastValue'),
+  saturation:document.getElementById('saturationValue')
+ };
+ let image=null, selectedFilter='none';
+ const filterMap={
+  none:'none', mono:'grayscale(1)', warm:'sepia(.28) saturate(1.2)',
+  vivid:'saturate(1.55) contrast(1.08)', cool:'hue-rotate(12deg) saturate(1.1)',
+  vintage:'sepia(.45) contrast(.92)'
+ };
+ function render(){
+  if(!image) return;
+  canvas.width=image.naturalWidth;
+  canvas.height=image.naturalHeight;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.filter=filterMap[selectedFilter]+' brightness('+controls.brightness.value+'%) contrast('+controls.contrast.value+'%) saturate('+controls.saturation.value+'%)';
+  ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  ctx.filter='none';
+  Object.keys(controls).forEach(k=>values[k].textContent=controls[k].value+'%');
+  canvas.hidden=false; empty.hidden=true;
+ }
+ photo.addEventListener('change',function(){
+  const file=photo.files && photo.files[0];
+  if(!file) return;
+  if(!file.type.startsWith('image/')){status.textContent='Please choose an image file.';return;}
+  const reader=new FileReader();
+  reader.onload=function(ev){
+   const img=new Image();
+   img.onload=function(){image=img;render();status.textContent='Photo loaded. Choose a filter or adjust it.';};
+   img.onerror=function(){status.textContent='Could not open this photo. Try another image.';};
+   img.src=ev.target.result;
+  };
+  reader.onerror=function(){status.textContent='Could not read this photo.';};
+  reader.readAsDataURL(file);
+ });
+ document.querySelectorAll('[data-filter]').forEach(btn=>btn.addEventListener('click',function(){
+  selectedFilter=btn.dataset.filter;
+  document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('active',b===btn));
+  render();
+ }));
+ Object.keys(controls).forEach(k=>controls[k].addEventListener('input',render));
+ document.getElementById('reset').addEventListener('click',function(){
+  selectedFilter='none';
+  Object.keys(controls).forEach(k=>controls[k].value=100);
+  document.querySelectorAll('[data-filter]').forEach(b=>b.classList.toggle('active',b.dataset.filter==='none'));
+  render();status.textContent=image?'Edits reset.':'Select a photo first.';
+ });
+ document.getElementById('save').addEventListener('click',function(){
+  if(!image){status.textContent='First tap SELECT PHOTO and choose a picture.';return;}
+  try{
+   canvas.toBlob(function(blob){
+    if(!blob){status.textContent='Could not export photo. Try a smaller image.';return;}
+    const url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download='leo-editing-photo.png';
+    document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    status.textContent='Photo export started. Check Downloads or Gallery.';
+   },'image/png');
+  }catch(e){status.textContent='Save failed. Try another photo or browser.';}
+ });
+})();
+</script>
+</body></html>
